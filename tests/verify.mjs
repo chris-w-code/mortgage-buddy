@@ -43,8 +43,10 @@ assert.equal(rScheme.scheme, true, 'fhb_scheme at $900k uses 5% scheme');
 assert.equal(rStd.scheme, false, 'standard does not use 5% scheme');
 assert.ok(rScheme.D < rStd.D, 'fhb_scheme gets FHB stamp duty concession at $900k in NSW whereas standard pays full duty');
 assert.equal(rStd.D, fullDuty(p900, 'NSW'), 'standard buyer pays full stamp duty');
-assert.equal(rStd.L, 0.95 * p900, 'Default minimum deposit is 5% (95% LVR)');
-assert.ok(rScheme.maxKeepAtPrice < rStd.maxKeepAtPrice, 'fhb_scheme caps maxKeepAtPrice via hold-back rule whereas standard does not');
+assert.equal(rStd.L, 0.80 * p900, 'Standard buyer without LMI needs a 20% deposit (80% LVR)');
+const rStdLmi95 = calc(p900, { ...structuredClone(DEFAULTS), buyerType: 'standard', allowLmi: true, savings: 180000 });
+assert.equal(rStdLmi95.L, 0.95 * p900, 'Standard buyer with LMI: default minimum deposit is 5% (95% LVR)');
+assert.ok(rScheme.maxKeepAtPrice < rStdLmi95.maxKeepAtPrice + rStdLmi95.lmi, 'fhb_scheme caps maxKeepAtPrice via hold-back rule whereas standard does not');
 
 // Verify Cash You Keep can be set all the way down to $0
 const rZeroKeep = calc(p900, { ...structuredClone(DEFAULTS), buyerType: 'fhb_scheme', savings: 120000, strategy: 'set', keepTarget: 0 });
@@ -54,6 +56,7 @@ assert.equal(Math.round(rZeroKeep.kept), 0, 'User can lower Cash You Keep all th
 const rHighLvr = calc(p900, {
   ...structuredClone(DEFAULTS),
   buyerType: 'standard',
+  allowLmi: true,
   savings: 100000,
   broker: { ...structuredClone(DEFAULTS.broker), minDepPct: 2 }
 });
@@ -202,5 +205,24 @@ const composeLinks = buildEmailComposeLinks(emailTpl);
 assert.ok(composeLinks.mailtoHref.startsWith('mailto:sarah.tom%40example.com?subject='), 'Generates valid mailto link');
 assert.ok(composeLinks.gmailHref.startsWith('https://mail.google.com/mail/?view=cm&fs=1&to=sarah.tom%40example.com'), 'Generates valid Gmail compose link');
 assert.ok(composeLinks.outlookHref.startsWith('https://outlook.office.com/mail/deeplink/compose?to=sarah.tom%40example.com'), 'Generates valid Outlook Web compose link');
+
+// 8. Prices at and above the NSW $1.5M 5% scheme cap
+const hi = { ...structuredClone(DEFAULTS), savings: 400000, maxLoan: 2500000 };
+const r1500 = calc(1500000, hi);
+assert.equal(r1500.scheme, true, '$1.5M is within the NSW metro 5% scheme cap');
+assert.equal(r1500.lmi, 0, 'No LMI under the 5% scheme');
+const r1600 = calc(1600000, hi);
+assert.equal(r1600.scheme, false, '$1.6M is above the 5% scheme cap');
+assert.equal(r1600.L, 0.80 * 1600000, 'FHB above the cap without LMI needs a 20% deposit');
+assert.equal(r1600.lmi, 0, 'No LMI at 80% LVR');
+assert.equal(r1600.minPct, 20, 'Minimum deposit shown as 20% above the cap without LMI');
+assert.equal(r1600.D, fullDuty(1600000, 'NSW'), 'NSW FHB pays full stamp duty above $1M');
+const r1600Lmi = calc(1600000, { ...hi, allowLmi: true });
+assert.equal(r1600Lmi.L, 0.95 * 1600000, 'FHB above the cap with LMI can borrow 95%');
+assert.ok(r1600Lmi.lmi > 0, 'LMI charged above the cap at 95% LVR');
+assert.ok(calc(1505000, hi).kept < r1500.kept, 'Cash kept drops (not jumps) just above the cap');
+const r2m = calc(2000000, { ...hi, buyerType: 'standard', fhb: false });
+assert.equal(r2m.L, 1600000, 'Standard buyer at $2M without LMI borrows 80%');
+assert.ok(solveMaxPrice(hi) < 2000000, `Max price respects the 20% deposit rule above the cap (got ${solveMaxPrice(hi)})`);
 
 console.log('All verification assertions passed!');

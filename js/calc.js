@@ -166,7 +166,8 @@ export function calc(P, s, overrides = {}) {
       limitedByHoldback = true;
     }
   } else {
-    maxLoanAtPrice = maxLvrLoan;
+    // Without the 5% scheme, a deposit under 20% is only possible by paying LMI
+    maxLoanAtPrice = s.allowLmi ? maxLvrLoan : L80;
   }
 
   const cappedByMaxLoan = maxLoanAtPrice > s.maxLoan;
@@ -228,7 +229,8 @@ export function calc(P, s, overrides = {}) {
     saved = monthly * s.years * 12 - fortnightly * n;
   }
 
-  const minDepAmount = (minPct / 100) * P;
+  const effMinPct = (eligibleForSchemeAtPrice || s.allowLmi) ? minPct : 20;
+  const minDepAmount = (effMinPct / 100) * P;
   const extraDep = Math.max(0, deposit - minDepAmount);
 
   const status = kept < 0 ? 'bad' : (s.showBudget && left < 0) ? 'warn' : 'good';
@@ -245,10 +247,15 @@ export function calc(P, s, overrides = {}) {
   } else if (usesScheme && L <= L80 + 1 && P <= schemeCap) {
     notes.push('At 20%+ deposit (80% LVR or lower), the 5% scheme and hold-back cap do not apply.');
   } else if (usesScheme && P > schemeCap) {
-    notes.push(`Above the ${short(schemeCap)} 5% scheme cap in ${regionName}; hold-back rule does not apply.`);
+    notes.push(`Above the ${short(schemeCap)} 5% scheme cap in ${regionName}: ${s.allowLmi ? 'a deposit under 20% needs LMI' : 'needs a 20% deposit, or turn on LMI'}. Hold-back rule does not apply.`);
+  } else if (!usesScheme && !s.allowLmi) {
+    notes.push('Without LMI, a 20% deposit (80% LVR) is needed.');
   }
   if (!scheme && lmi > 0) {
     notes.push(`Includes ~${money(lmi)} estimated LMI at ${(L / P * 100).toFixed(1)}% LVR.`);
+    if (L > 1000000 && L / P > 0.9001) {
+      notes.push('Some lenders limit LVR to 90% or less on loans over $1M. Confirm with your broker.');
+    }
   }
   if (cappedByMaxLoan) {
     notes.push(`Loan is capped at your ${money(s.maxLoan)} pre-approved maximum.`);
@@ -262,7 +269,7 @@ export function calc(P, s, overrides = {}) {
   return {
     P, S, D, fullD, C, L, lmi, deposit, kept, monthly, fortnightly,
     limit, left, mode, capped: cappedByMaxLoan, scheme, schemeCap, fnYears, saved,
-    O, houseLimit, extraDep, minPct,
+    O, houseLimit, extraDep, minPct: effMinPct,
     minDepAtPrice, maxDepFromSavings, minLoanAtPrice, maxLoanAtPrice, maxKeepAtPrice,
     strataQtr, strataMonthly, strataFortnightly, totalRunning, payMo, rentMo,
     buyerType, isFhb, usesScheme,

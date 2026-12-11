@@ -213,7 +213,8 @@ import {
     const cap = getSchemeCap(s.state, s.region);
     $('br_capPill').hidden = !usesScheme;
     $('br_capPill').textContent = `5% scheme cap: ${short(cap)}`;
-    $('br_lmiCheckWrap').hidden = usesScheme;
+    $('br_lmiCheckWrap').hidden = false;
+    $('br_lmiCheckText').textContent = lmiLabel(usesScheme, cap);
     $('br_allowLmi').checked = !!s.allowLmi;
 
     const numMap = {
@@ -344,7 +345,14 @@ import {
     $('otherCashField').hidden = !usesScheme;
     $('expensesField').hidden = !usesScheme;
     $('holdMonthsField').hidden = !usesScheme;
-    $('lmiCheckWrap').hidden = usesScheme;
+    $('lmiCheckWrap').hidden = false;
+    $('lmiCheckText').textContent = lmiLabel(usesScheme, getSchemeCap(s.state, s.region));
+  }
+
+  function lmiLabel(usesScheme, cap) {
+    return usesScheme
+      ? `Above the ${short(cap)} scheme cap, allow <20% deposit with Lenders Mortgage Insurance (LMI)`
+      : 'Allow <20% deposit with Lenders Mortgage Insurance (LMI)';
   }
 
   function renderInputs() {
